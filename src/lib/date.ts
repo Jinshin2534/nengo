@@ -34,12 +34,26 @@ export function atNineAM(base: Date): Date {
   return d;
 }
 
-/** from から to までの満月数。日が足りていなければ切り捨てる */
+/** その日の 00:00:00.000（端末ローカル時刻）に丸める */
+export function startOfDay(base: Date): Date {
+  const d = new Date(base.getTime());
+  d.setHours(0, 0, 0, 0);
+  return d;
+}
+
+/**
+ * from から to までの満月数。**暦の日付だけを見て、時刻は無視する。**
+ *
+ * 時刻まで含めて数えると、正午に書いて10年後の朝9時に開く手紙が
+ * 119ヶ月＝9年になってしまい、ユーザーが選んだ「10年後」と食い違う。
+ * 人が数える「何年後」は日付の差なので、両端を 00:00 に丸めてから数える。
+ */
 export function monthsBetween(from: Date, to: Date): number {
-  let months =
-    (to.getFullYear() - from.getFullYear()) * 12 + (to.getMonth() - from.getMonth());
-  if (months > 0 && addMonths(from, months).getTime() > to.getTime()) months -= 1;
-  if (months < 0 && addMonths(from, months).getTime() < to.getTime()) months += 1;
+  const a = startOfDay(from);
+  const b = startOfDay(to);
+  let months = (b.getFullYear() - a.getFullYear()) * 12 + (b.getMonth() - a.getMonth());
+  if (months > 0 && addMonths(a, months).getTime() > b.getTime()) months -= 1;
+  if (months < 0 && addMonths(a, months).getTime() < b.getTime()) months += 1;
   return months;
 }
 

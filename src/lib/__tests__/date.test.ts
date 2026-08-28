@@ -3,6 +3,7 @@ import {
   addYears,
   addDays,
   atNineAM,
+  startOfDay,
   monthsBetween,
   remainingLabel,
 } from '../date';
@@ -72,6 +73,17 @@ describe('atNineAM', () => {
   });
 });
 
+describe('startOfDay', () => {
+  it('その日の00:00ちょうどに丸める', () => {
+    const r = startOfDay(d('2026-08-28T23:45:12'));
+    expect(r.getDate()).toBe(28);
+    expect(r.getHours()).toBe(0);
+    expect(r.getMinutes()).toBe(0);
+    expect(r.getSeconds()).toBe(0);
+    expect(r.getMilliseconds()).toBe(0);
+  });
+});
+
 describe('monthsBetween', () => {
   it('丸1年は12', () => {
     expect(monthsBetween(d('2026-08-28T09:00:00'), d('2027-08-28T09:00:00'))).toBe(12);
@@ -87,6 +99,14 @@ describe('monthsBetween', () => {
 
   it('過去向きは0を下回らないことを求めない（負を返す）', () => {
     expect(monthsBetween(d('2027-08-28T09:00:00'), d('2026-08-28T09:00:00'))).toBe(-12);
+  });
+
+  it('時刻は無視する（正午に書いて10年後の朝9時なら120ヶ月）', () => {
+    expect(monthsBetween(d('2026-08-28T12:00:00'), d('2036-08-28T09:00:00'))).toBe(120);
+  });
+
+  it('日付が1日でも足りなければ、時刻に関係なく切り捨てる', () => {
+    expect(monthsBetween(d('2026-08-28T00:00:00'), d('2027-08-27T23:59:59'))).toBe(11);
   });
 });
 
@@ -124,5 +144,9 @@ describe('remainingLabel', () => {
 
   it('1分未満はまもなく', () => {
     expect(remainingLabel(d('2026-08-28T09:00:30'), now)).toBe('まもなく');
+  });
+
+  it('正午に見ても、1年後の朝9時は「あと1年」と出る', () => {
+    expect(remainingLabel(d('2027-08-28T09:00:00'), d('2026-08-28T12:00:00'))).toBe('あと1年');
   });
 });
