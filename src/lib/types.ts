@@ -13,7 +13,7 @@ export type Letter = {
   body: string;
   /** ISO8601。書いて封じた瞬間 */
   writtenAt: string;
-  /** ISO8601。開封日の 09:00(端末ローカル時刻) */
+  /** ISO8601。開封日の 09:00（端末ローカル時刻） */
   openAt: string;
   /** ISO8601。開封した瞬間。null なら未開封 */
   openedAt: string | null;
