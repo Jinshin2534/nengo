@@ -36,12 +36,21 @@ export function parseFailureMessage(reason: ParseFailure): string {
 }
 
 /**
- * 日時として実際に読める文字列か。
- * 文字列でありさえすれば通すと、`new Date('garbage').getTime()` が NaN になり
- * `canOpen` の比較が永久に false になって、二度と開けない手紙ができてしまう。
+ * ISO8601 の正準形（`toISOString()` が返す形）か。
+ *
+ * 手紙の日時はアプリが必ず `toISOString()` で書くので、この形しか正しくない。
+ * 判定を緩めると両方向に壊れる:
+ *   - `new Date('garbage')` は NaN になり、`canOpen` の比較が永久に false =
+ *     二度と開けない手紙ができる
+ *   - 逆に `new Date('0')` は **西暦2000年** として読めてしまい、`canOpen` が
+ *     即 true = **封が勝手に切れる**。こちらの方が深刻
+ * さらに ISO 以外の書式の解釈は処理系依存なので、Hermes と V8 で結果が
+ * 食い違いうる。往復一致で見れば、その揺れごと排除できる。
  */
 function isTimestamp(value: unknown): boolean {
-  return typeof value === 'string' && !Number.isNaN(new Date(value).getTime());
+  if (typeof value !== 'string') return false;
+  const d = new Date(value);
+  return !Number.isNaN(d.getTime()) && d.toISOString() === value;
 }
 
 function isLetter(value: unknown): value is Letter {

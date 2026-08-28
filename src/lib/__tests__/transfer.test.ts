@@ -116,6 +116,23 @@ describe('parseImport', () => {
     expect(result).toEqual({ ok: true, letters: [], broken: 1 });
   });
 
+  it('日時として読めてしまう数字文字列も落とす', () => {
+    // new Date('0') は西暦2000年になる。通してしまうと canOpen が即 true になり、
+    // 壊れたデータで封が勝手に切れる。NaN より深刻な向きの事故
+    for (const bad of ['0', '1', '123456']) {
+      expect(parseImport(withLetters([letter({ openAt: bad })])))
+        .toEqual({ ok: true, letters: [], broken: 1 });
+    }
+  });
+
+  it('ISO8601 の正準形でない日付表記を落とす', () => {
+    // ISO 以外の書式の解釈は処理系依存で、Hermes と V8 で食い違いうる
+    for (const bad of ['08/28/2026', 'Aug 28 2026', '2026-02-30', '2026-08-28']) {
+      expect(parseImport(withLetters([letter({ openAt: bad })])))
+        .toEqual({ ok: true, letters: [], broken: 1 });
+    }
+  });
+
   it('openedAt は null なら通し、読めない文字列なら落とす', () => {
     const ok = parseImport(withLetters([letter({ openedAt: null })]));
     expect(ok.ok && ok.letters).toHaveLength(1);
