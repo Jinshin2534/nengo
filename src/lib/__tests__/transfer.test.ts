@@ -44,7 +44,17 @@ describe('serializeExport', () => {
   it('往復して同じ手紙に戻る', () => {
     const result = parseImport(serializeExport([letter()], NOW));
     expect(result.ok).toBe(true);
-    if (result.ok) expect(result.letters).toEqual([letter()]);
+    if (result.ok) {
+      expect(result.letters).toEqual([letter()]);
+      expect(result.broken).toBe(0);
+    }
+  });
+
+  it('通知IDが空でも往復して同じ手紙に戻る', () => {
+    const l = letter({ notificationIds: [] });
+    const result = parseImport(serializeExport([l], NOW));
+    expect(result.ok).toBe(true);
+    if (result.ok) expect(result.letters).toEqual([l]);
   });
 });
 
@@ -63,28 +73,66 @@ describe('parseImport', () => {
     expect(parseImport(text)).toEqual({ ok: false, reason: 'wrong-format' });
   });
 
-  it('フィールドが欠けた手紙を拒否する', () => {
-    const broken = { ...letter() } as Record<string, unknown>;
-    delete broken.openAt;
-    const text = JSON.stringify({ format: EXPORT_FORMAT, exportedAt: '', letters: [broken] });
-    expect(parseImport(text)).toEqual({ ok: false, reason: 'invalid-letter' });
-  });
-
-  it('型が違う手紙を拒否する', () => {
-    const broken = { ...letter(), notificationIds: 'n1' };
-    const text = JSON.stringify({ format: EXPORT_FORMAT, exportedAt: '', letters: [broken] });
-    expect(parseImport(text)).toEqual({ ok: false, reason: 'invalid-letter' });
-  });
-
   it('空の手紙束は受け入れる', () => {
     const text = JSON.stringify({ format: EXPORT_FORMAT, exportedAt: '', letters: [] });
-    expect(parseImport(text)).toEqual({ ok: true, letters: [] });
+    expect(parseImport(text)).toEqual({ ok: true, letters: [], broken: 0 });
+  });
+
+  // ここから下が「壊れた手紙は1通ずつ落とす」規則。
+  // この関数は端末内の保存データを読む入口でもあるので、
+  // 1通の破損で手紙の束ごと失わせてはいけない。
+  const withLetters = (letters: unknown[]) =>
+    JSON.stringify({ format: EXPORT_FORMAT, exportedAt: '', letters });
+
+  it('フィールドが欠けた手紙だけを落とし、残りは読む', () => {
+    const broken = { ...letter() } as Record<string, unknown>;
+    delete broken.openAt;
+    const result = parseImport(withLetters([letter({ id: 'ok' }), broken]));
+    expect(result.ok).toBe(true);
+    if (result.ok) {
+      expect(result.letters.map((l) => l.id)).toEqual(['ok']);
+      expect(result.broken).toBe(1);
+    }
+  });
+
+  it('型が違う手紙を落とす', () => {
+    const result = parseImport(withLetters([{ ...letter(), notificationIds: 'n1' }]));
+    expect(result).toEqual({ ok: true, letters: [], broken: 1 });
+  });
+
+  it('手紙でない要素（null や数値）を落とす', () => {
+    const result = parseImport(withLetters([null, 42, letter({ id: 'ok' })]));
+    expect(result.ok).toBe(true);
+    if (result.ok) {
+      expect(result.letters.map((l) => l.id)).toEqual(['ok']);
+      expect(result.broken).toBe(2);
+    }
+  });
+
+  it('日時として読めない文字列を持つ手紙を落とす', () => {
+    // 文字列でありさえすれば通す実装だと、canOpen が NaN 比較で永久に false になり
+    // 二度と開けない手紙ができてしまう
+    const result = parseImport(withLetters([letter({ openAt: 'garbage' })]));
+    expect(result).toEqual({ ok: true, letters: [], broken: 1 });
+  });
+
+  it('openedAt は null なら通し、読めない文字列なら落とす', () => {
+    const ok = parseImport(withLetters([letter({ openedAt: null })]));
+    expect(ok.ok && ok.letters).toHaveLength(1);
+    const ng = parseImport(withLetters([letter({ openedAt: 'garbage' })]));
+    expect(ng).toEqual({ ok: true, letters: [], broken: 1 });
+  });
+
+  it('未知のフィールドは持ち込まない', () => {
+    const result = parseImport(withLetters([{ ...letter(), stray: 'x' }]));
+    expect(result.ok).toBe(true);
+    if (result.ok) expect(result.letters[0]).toEqual(letter());
   });
 });
 
 describe('parseFailureMessage', () => {
   it('すべての失敗理由に日本語の文言がある', () => {
-    for (const r of ['invalid-json', 'wrong-format', 'invalid-letter'] as const) {
+    for (const r of ['invalid-json', 'wrong-format'] as const) {
       expect(parseFailureMessage(r).length).toBeGreaterThan(0);
     }
   });
