@@ -3,10 +3,13 @@ import { SafeAreaView, StatusBar, StyleSheet } from 'react-native';
 import * as Notifications from 'expo-notifications';
 import { useLetters } from './src/ui/useLetters';
 import { PostScreen } from './src/ui/PostScreen';
+import { WriteScreen } from './src/ui/WriteScreen';
+import { SealScreen } from './src/ui/SealScreen';
 import { EMPTY_DRAFT, type WriteDraft } from './src/ui/draft';
 import { toCards } from './src/lib/view';
 import { now } from './src/infra/clock';
 import { colors } from './src/ui/theme';
+import * as notify from './src/infra/notifications';
 
 // アプリを開いている間も通知を出す
 Notifications.setNotificationHandler({
@@ -30,6 +33,7 @@ export default function App() {
   const api = useLetters();
   const [screen, setScreen] = useState<Screen>({ name: 'post' });
   const cards = toCards(api.letters, now());
+  const [notificationsAllowed, setNotificationsAllowed] = useState(false);
 
   return (
     <SafeAreaView style={styles.root}>
@@ -42,6 +46,37 @@ export default function App() {
           onWrite={() => setScreen({ name: 'write', draft: EMPTY_DRAFT })}
           onSelect={(id) => setScreen({ name: 'letter', id })}
           onSettings={() => setScreen({ name: 'settings' })}
+        />
+      )}
+      {screen.name === 'write' && (
+        <WriteScreen
+          draft={screen.draft}
+          onCancel={() => setScreen({ name: 'post' })}
+          onNext={async (draft) => {
+            // 封じる直前に許可を求める（拒否されても封じられる）
+            setNotificationsAllowed(await notify.requestPermission());
+            setScreen({ name: 'seal', draft });
+          }}
+        />
+      )}
+      {screen.name === 'seal' && (
+        <SealScreen
+          title={screen.draft.title}
+          body={screen.draft.body}
+          openAt={screen.draft.openAt}
+          now={now()}
+          budget={api.getBudget()}
+          notificationsAllowed={notificationsAllowed}
+          // 書き直すときは入力を持ったまま書く画面に戻す
+          onBack={() => setScreen({ name: 'write', draft: screen.draft })}
+          onSeal={async () => {
+            await api.seal({
+              title: screen.draft.title,
+              body: screen.draft.body,
+              openAt: screen.draft.openAt,
+            });
+            setScreen({ name: 'post' });
+          }}
         />
       )}
     </SafeAreaView>
