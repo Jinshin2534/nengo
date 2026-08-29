@@ -9,6 +9,13 @@ import { uuid } from '../infra/ids';
 import * as storage from '../infra/storage';
 import * as notify from '../infra/notifications';
 
+export type RescheduleResult = {
+  /** 実際に予約を入れ直した手紙の数 */
+  rescheduled: number;
+  /** 通知が許可されておらず、何もできなかった */
+  permissionDenied: boolean;
+};
+
 export type LettersApi = {
   letters: Letter[];
   ready: boolean;
@@ -22,7 +29,7 @@ export type LettersApi = {
   seal: (draft: Draft) => Promise<void>;
   open: (id: string) => Promise<void>;
   applyImport: (result: ParseResult) => Promise<{ added: number; skipped: number }>;
-  rescheduleMissing: () => Promise<void>;
+  rescheduleMissing: () => Promise<RescheduleResult>;
   clearAll: () => Promise<void>;
 };
 
@@ -147,8 +154,12 @@ export function useLetters(): LettersApi {
     return { added: addedCount, skipped: result.letters.length - addedCount };
   }, [commit]);
 
-  const rescheduleMissing = useCallback(async () => {
-    if (!(await notify.requestPermission())) return;
+  const rescheduleMissing = useCallback(async (): Promise<RescheduleResult> => {
+    // 何が起きたか（あるいは何も起きなかったか）を呼び出し側に返す。
+    // 黙って何もしないと、利用者には押しても無反応にしか見えない
+    if (!(await notify.requestPermission())) {
+      return { rescheduled: 0, permissionDenied: true };
+    }
     const pending = await notify.pendingIds();
     const at = now();
     // 予約し直した結果を id → 新しい通知ID に集めてから、まとめて書き戻す
@@ -162,10 +173,11 @@ export function useLetters(): LettersApi {
       await notify.cancel(letter.notificationIds);
       rescheduled.set(letter.id, await notify.scheduleAll(plan));
     }
-    if (rescheduled.size === 0) return;
+    if (rescheduled.size === 0) return { rescheduled: 0, permissionDenied: false };
     // 予約し直しているあいだに開封されていたら、その手紙には付け直さない。
     // markOpened は notificationIds を空にする約束なので、ここで戻すと約束が破れる
     const orphaned: string[] = [];
+    let applied = 0;
     await commit((current) =>
       current.map((l) => {
         const ids = rescheduled.get(l.id);
@@ -174,10 +186,12 @@ export function useLetters(): LettersApi {
           orphaned.push(...ids);
           return l;
         }
+        applied += 1;
         return { ...l, notificationIds: ids };
       }),
     );
     if (orphaned.length > 0) await notify.cancel(orphaned);
+    return { rescheduled: applied, permissionDenied: false };
   }, [commit]);
 
   const clearAll = useCallback(async () => {

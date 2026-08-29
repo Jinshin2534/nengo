@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { View, Text, Pressable, ScrollView, StyleSheet, Alert } from 'react-native';
 import { parseFailureMessage } from '../lib/transfer';
+import type { RescheduleResult } from './useLetters';
 import { exportLetters, importLetters } from '../infra/files';
 import type { Letter } from '../lib/types';
 import type { ParseResult } from '../lib/transfer';
@@ -11,7 +12,7 @@ type Props = {
   letters: Letter[];
   missingCount: number;
   onBack: () => void;
-  onReschedule: () => Promise<void>;
+  onReschedule: () => Promise<RescheduleResult>;
   onImport: (result: ParseResult) => Promise<{ added: number; skipped: number }>;
   onClearAll: () => Promise<void>;
 };
@@ -100,7 +101,20 @@ export function SettingsScreen({
               onPress={async () => {
                 setBusy(true);
                 try {
-                  await onReschedule();
+                  const { rescheduled, permissionDenied } = await onReschedule();
+                  if (permissionDenied) {
+                    Alert.alert(
+                      '通知が許可されていません',
+                      '端末の設定で年後の通知を許可すると、入れ直せます。',
+                    );
+                  } else if (rescheduled > 0) {
+                    Alert.alert('入れ直しました', `${rescheduled}通ぶんの予約を入れ直しました。`);
+                  } else {
+                    Alert.alert(
+                      '入れ直す予約はありませんでした',
+                      '通知の予約は失われていないようです。',
+                    );
+                  }
                 } finally {
                   setBusy(false);
                 }
