@@ -1,6 +1,6 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import type { Letter } from '../../lib/types';
-import { loadLetters, saveLetters, clearLetters } from '../storage';
+import { loadLetters, saveLetters } from '../storage';
 
 const letter = (over: Partial<Letter> = {}): Letter => ({
   id: 'id-1',
@@ -46,9 +46,11 @@ describe('storage', () => {
     expect(loaded.broken).toBe(1);
   });
 
-  it('全消去できる', async () => {
+  it('空の束を保存すると全消去になる', async () => {
+    // 全消去は useLetters が commit(() => []) で行う。鍵を消すのではなく
+    // 空の束を書くので、読み戻すとこうなる
     await saveLetters([letter()]);
-    await clearLetters();
+    await saveLetters([]);
     expect(await loadLetters()).toEqual({ letters: [], broken: 0 });
   });
 });

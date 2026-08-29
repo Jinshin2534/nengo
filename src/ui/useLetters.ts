@@ -191,8 +191,6 @@ export function useLetters(): LettersApi {
     });
     setBrokenCount(0);
     for (const letter of removed) await notify.cancel(letter.notificationIds);
-    // 取り消しているあいだに新しい手紙が封じられていなければ、保存も消しておく
-    if (lettersRef.current.length === 0) await storage.clearLetters();
   }, [commit]);
 
   return {

@@ -40,10 +40,3 @@ export async function saveLetters(letters: Letter[]): Promise<boolean> {
   }
 }
 
-export async function clearLetters(): Promise<void> {
-  try {
-    await AsyncStorage.removeItem(KEY);
-  } catch {
-    // 消せなくてもアプリは続行する
-  }
-}
