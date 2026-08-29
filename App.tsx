@@ -6,6 +6,7 @@ import { PostScreen } from './src/ui/PostScreen';
 import { WriteScreen } from './src/ui/WriteScreen';
 import { SealScreen } from './src/ui/SealScreen';
 import { LetterScreen, MissingLetterScreen } from './src/ui/LetterScreen';
+import { SettingsScreen } from './src/ui/SettingsScreen';
 import { EMPTY_DRAFT, type WriteDraft } from './src/ui/draft';
 import { toCards } from './src/lib/view';
 import { now } from './src/infra/clock';
@@ -90,6 +91,19 @@ export default function App() {
           />
         );
       })()}
+      {screen.name === 'settings' && (
+        <SettingsScreen
+          letters={api.letters}
+          missingCount={api.missingCount}
+          onBack={() => setScreen({ name: 'post' })}
+          onReschedule={api.rescheduleMissing}
+          onImport={api.applyImport}
+          onClearAll={async () => {
+            await api.clearAll();
+            setScreen({ name: 'post' });
+          }}
+        />
+      )}
     </SafeAreaView>
   );
 }
