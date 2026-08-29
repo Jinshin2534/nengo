@@ -1,5 +1,5 @@
 import type { Letter } from '../types';
-import { formatDate, toCard, toCards } from '../view';
+import { formatDate, formatTime, toCard, toCards } from '../view';
 
 const d = (s: string) => new Date(s);
 const NOW = d('2026-08-28T12:00:00');
@@ -22,6 +22,14 @@ describe('formatDate', () => {
 
   it('0埋めしない', () => {
     expect(formatDate(d('2026-01-05T09:00:00'))).toBe('2026年1月5日');
+  });
+});
+
+describe('formatTime', () => {
+  it('時刻を0埋めして返す', () => {
+    expect(formatTime(d('2036-08-28T09:00:00'))).toBe('09:00');
+    expect(formatTime(d('2036-08-28T14:05:00'))).toBe('14:05');
+    expect(formatTime(d('2036-08-28T00:00:00'))).toBe('00:00');
   });
 });
 

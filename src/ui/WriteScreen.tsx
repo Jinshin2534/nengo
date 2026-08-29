@@ -113,20 +113,29 @@ export function WriteScreen({ draft, onCancel, onNext }: Props) {
         ))}
 
         {pickerOpen && (
-          <DateTimePicker
-            mode="date"
-            display={Platform.OS === 'ios' ? 'spinner' : 'default'}
-            value={openAt ?? atNineAM(addYears(at, 1))}
-            minimumDate={atNineAM(addDays(at, 1))}
-            maximumDate={atNineAM(addYears(at, MAX_YEARS_AHEAD))}
-            onChange={(_event, date) => {
-              setPickerOpen(Platform.OS === 'ios');
-              if (date) {
-                setOpenAt(atNineAM(date));
-                setPresetLabel(null);
-              }
-            }}
-          />
+          <>
+            <DateTimePicker
+              mode="date"
+              display={Platform.OS === 'ios' ? 'spinner' : 'default'}
+              value={openAt ?? atNineAM(addYears(at, 1))}
+              minimumDate={atNineAM(addDays(at, 1))}
+              maximumDate={atNineAM(addYears(at, MAX_YEARS_AHEAD))}
+              onChange={(_event, date) => {
+                // Android のダイアログは自分で閉じる。iOS は画面内に居座るので
+                // 下の「閉じる」で畳む
+                setPickerOpen(Platform.OS === 'ios');
+                if (date) {
+                  setOpenAt(atNineAM(date));
+                  setPresetLabel(null);
+                }
+              }}
+            />
+            {Platform.OS === 'ios' && (
+              <Pressable style={styles.pickerDone} onPress={() => setPickerOpen(false)}>
+                <Text style={styles.pickerDoneLabel}>閉じる</Text>
+              </Pressable>
+            )}
+          </>
         )}
       </ScrollView>
 
@@ -170,6 +179,8 @@ const styles = StyleSheet.create({
   presetLabel: { color: colors.textDim, fontSize: 15 },
   presetLabelSelected: { color: colors.accent },
   chosen: { color: colors.accent, fontSize: 16, marginTop: spacing.md },
+  pickerDone: { alignSelf: 'flex-end', padding: spacing.sm },
+  pickerDoneLabel: { color: colors.accent, fontSize: 15 },
   error: { color: colors.danger, fontSize: 13, marginTop: spacing.sm },
   next: {
     backgroundColor: colors.accent, margin: spacing.lg,

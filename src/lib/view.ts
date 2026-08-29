@@ -6,6 +6,12 @@ export function formatDate(d: Date): string {
   return `${d.getFullYear()}年${d.getMonth() + 1}月${d.getDate()}日`;
 }
 
+/** `09:00` の形。開封時刻は原則 09:00 だが、開発用プリセットはそうではない */
+export function formatTime(d: Date): string {
+  const pad = (n: number) => String(n).padStart(2, '0');
+  return `${pad(d.getHours())}:${pad(d.getMinutes())}`;
+}
+
 export type LetterCard = {
   id: string;
   title: string;

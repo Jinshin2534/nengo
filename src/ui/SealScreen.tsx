@@ -2,14 +2,14 @@ import React, { useState } from 'react';
 import { View, Text, Pressable, ScrollView, StyleSheet, Alert } from 'react-native';
 import type { Budget } from '../lib/notify-plan';
 import { monthsBetween } from '../lib/date';
-import { formatDate } from '../lib/view';
+import { formatDate, formatTime } from '../lib/view';
+import { now } from '../infra/clock';
 import { colors, spacing, radius } from './theme';
 
 type Props = {
   title: string;
   body: string;
   openAt: Date;
-  now: Date;
   budget: Budget;
   /** 通知の許可があるか */
   notificationsAllowed: boolean;
@@ -18,10 +18,10 @@ type Props = {
 };
 
 export function SealScreen({
-  title, body, openAt, now, budget, notificationsAllowed, onBack, onSeal,
+  title, body, openAt, budget, notificationsAllowed, onBack, onSeal,
 }: Props) {
   const [sealing, setSealing] = useState(false);
-  const years = Math.floor(monthsBetween(now, openAt) / 12);
+  const years = Math.floor(monthsBetween(now(), openAt) / 12);
   const willNotify = notificationsAllowed && (!budget.limited || budget.remainingLetters > 0);
 
   const confirm = () => {
@@ -34,8 +34,21 @@ export function SealScreen({
           text: '封をする',
           style: 'destructive',
           onPress: async () => {
+            // 確認画面を眺めているあいだに開封日が過ぎていることがある
+            // （開発用の「1分後」など）。取り返しのつかない操作の直前に、
+            // もう一度だけ見る。過ぎたまま封じると即座に開封可能になってしまう
+            if (openAt.getTime() <= now().getTime()) {
+              Alert.alert('開封日が過ぎました', '書き直して、開封日を選び直してください。');
+              return;
+            }
             setSealing(true);
-            await onSeal();
+            try {
+              await onSeal();
+              // 成功したときは呼び出し側が画面を切り替えるので、ここは戻さない
+            } catch {
+              setSealing(false);
+              Alert.alert('封をできませんでした', 'もう一度お試しください。');
+            }
           },
         },
       ],
@@ -53,7 +66,9 @@ export function SealScreen({
       <ScrollView contentContainerStyle={styles.scroll}>
         <Text style={styles.eyebrow}>この手紙が届く日</Text>
         <Text style={styles.date}>{formatDate(openAt)}</Text>
-        <Text style={styles.years}>{years >= 1 ? `${years}年後` : 'まもなく'}・朝9時</Text>
+        <Text style={styles.years}>
+          {years >= 1 ? `${years}年後` : 'まもなく'}・{formatTime(openAt)}
+        </Text>
 
         <View style={styles.card}>
           <Text style={styles.cardLabel}>見出し</Text>

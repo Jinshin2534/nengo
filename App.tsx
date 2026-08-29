@@ -64,7 +64,6 @@ export default function App() {
           title={screen.draft.title}
           body={screen.draft.body}
           openAt={screen.draft.openAt}
-          now={now()}
           budget={api.getBudget()}
           notificationsAllowed={notificationsAllowed}
           // 書き直すときは入力を持ったまま書く画面に戻す
