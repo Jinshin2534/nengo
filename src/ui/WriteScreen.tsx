@@ -6,7 +6,7 @@ import DateTimePicker from '@react-native-community/datetimepicker';
 import { presets } from '../lib/presets';
 import { addDays, addYears, atNineAM } from '../lib/date';
 import { validateDraft, errorMessage, TITLE_MAX, BODY_MAX, MAX_YEARS_AHEAD } from '../lib/letter';
-import { formatDate } from '../lib/view';
+import { formatDate, formatTime } from '../lib/view';
 import { now } from '../infra/clock';
 import type { WriteDraft } from './draft';
 import { colors, spacing, radius } from './theme';
@@ -105,7 +105,9 @@ export function WriteScreen({ draft, onCancel, onNext }: Props) {
         </View>
 
         {openAt !== null && (
-          <Text style={styles.chosen}>{formatDate(openAt)} 09:00 に開封</Text>
+          <Text style={styles.chosen}>
+            {formatDate(openAt)} {formatTime(openAt)} に開封
+          </Text>
         )}
 
         {errors.map((e) => (
