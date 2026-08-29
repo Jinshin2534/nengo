@@ -1,5 +1,5 @@
-import React, { useState } from 'react';
-import { SafeAreaView, StatusBar, StyleSheet } from 'react-native';
+import React, { useEffect, useState } from 'react';
+import { AppState, SafeAreaView, StatusBar, StyleSheet } from 'react-native';
 import * as Notifications from 'expo-notifications';
 import { useLetters } from './src/ui/useLetters';
 import { PostScreen } from './src/ui/PostScreen';
@@ -34,6 +34,29 @@ export type Screen =
 export default function App() {
   const api = useLetters();
   const [screen, setScreen] = useState<Screen>({ name: 'post' });
+
+  /**
+   * 開封時刻をまたいだことにアプリが気づくための描き直し。
+   *
+   * cards はレンダリング時の now() から作られるので、何も起こさないと
+   * 時刻が過ぎても「封をした手紙」のままになる。アプリを常駐させたまま、
+   * あるいは背面から戻しただけでは JS の文脈が生き残るので再描画されず、
+   * 「アプリを開けば開封できる手紙が必ず目の前に出る」という約束が破れる。
+   * 前面復帰時と、開いているあいだ一定間隔で描き直す。
+   */
+  const [, setTick] = useState(0);
+  useEffect(() => {
+    const bump = () => setTick((t) => t + 1);
+    const subscription = AppState.addEventListener('change', (state) => {
+      if (state === 'active') bump();
+    });
+    const timer = setInterval(bump, 30_000);
+    return () => {
+      subscription.remove();
+      clearInterval(timer);
+    };
+  }, []);
+
   const cards = toCards(api.letters, now());
   const [notificationsAllowed, setNotificationsAllowed] = useState(false);
 
