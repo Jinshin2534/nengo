@@ -19,7 +19,7 @@ pnpm test        # src/lib と src/infra のテスト
 pnpm typecheck   # tsc --noEmit
 ```
 
-現時点で `pnpm test` は8スイート104件すべて PASS、`pnpm typecheck` はエラーなし。
+現時点で `pnpm test` は8スイート108件すべて PASS、`pnpm typecheck` はエラーなし。
 
 ## つくり
 
