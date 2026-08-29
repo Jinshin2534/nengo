@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import type { Letter } from '../lib/types';
 import type { Draft } from '../lib/letter';
 import { createLetter, markOpened } from '../lib/letter';
@@ -33,6 +33,17 @@ export function useLetters(): LettersApi {
   const [brokenCount, setBrokenCount] = useState(0);
   const [missingCount, setMissingCount] = useState(0);
 
+  /**
+   * いま確定している手紙の束。
+   *
+   * どの操作も通知の予約という時間のかかる処理をまたぐ。その間に state を
+   * 読み直さず、レンダリング時点で掴んだ束をそのまま書き戻すと、並行して
+   * 走った別の操作の結果を黙って踏み潰す（開封済みにしたはずの手紙が
+   * 未開封に戻る、など。通知の取り消しは実行済みなので辻褄が合わなくなる）。
+   * そこで書き戻す直前に、ここから最新の束を読む。
+   */
+  const lettersRef = useRef<Letter[]>([]);
+
   /** OS の保留通知と突き合わせて、予約が失われた手紙を数える */
   const refreshMissing = useCallback(async (source: Letter[]) => {
     const pending = await notify.pendingIds();
@@ -48,15 +59,28 @@ export function useLetters(): LettersApi {
     setMissingCount(missing);
   }, []);
 
-  const commit = useCallback(async (next: Letter[]) => {
-    setLetters(next);
-    setSaveFailed(!(await storage.saveLetters(next)));
-    await refreshMissing(next);
-  }, [refreshMissing]);
+  /**
+   * 最新の束から次の束を作って保存する。
+   *
+   * update は**同期関数**で、その中で await してはならない。
+   * 「最新の束を読む → 書き戻す」のあいだに await が挟まらないことが、
+   * 取りこぼしを防いでいる肝。
+   */
+  const commit = useCallback(
+    async (update: (current: Letter[]) => Letter[]) => {
+      const next = update(lettersRef.current);
+      lettersRef.current = next;
+      setLetters(next);
+      setSaveFailed(!(await storage.saveLetters(next)));
+      await refreshMissing(next);
+    },
+    [refreshMissing],
+  );
 
   useEffect(() => {
     (async () => {
       const { letters: loaded, broken } = await storage.loadLetters();
+      lettersRef.current = loaded;
       setLetters(loaded);
       setBrokenCount(broken);
       setReady(true);
@@ -75,60 +99,80 @@ export function useLetters(): LettersApi {
     const ids = granted
       ? await notify.scheduleAll(planNotifications(draft.title.trim(), at, draft.openAt))
       : [];
-    await commit([...letters, createLetter(draft, at, uuid(), ids)]);
-  }, [letters, commit]);
+    const letter = createLetter(draft, at, uuid(), ids);
+    await commit((current) => [...current, letter]);
+  }, [commit]);
 
   const open = useCallback(async (id: string) => {
-    const target = letters.find((l) => l.id === id);
-    if (!target) return;
+    const target = lettersRef.current.find((l) => l.id === id);
+    if (target === undefined || target.openedAt !== null) return;
     await notify.cancel(target.notificationIds);
-    await commit(letters.map((l) => (l.id === id ? markOpened(l, now()) : l)));
-  }, [letters, commit]);
+    const at = now();
+    // 待っているあいだに他所で開封されていたら、そちらの記録を尊重する
+    await commit((current) =>
+      current.map((l) => (l.id === id && l.openedAt === null ? markOpened(l, at) : l)),
+    );
+  }, [commit]);
 
   const applyImport = useCallback(async (result: ParseResult) => {
     if (!result.ok) return { added: 0, skipped: 0 };
-    const { merged, added, skipped } = mergeImport(letters, result.letters);
-    // 読み込んだ直後は予約がゼロなのが自明なので、ここだけは自動で予約し直す
+    // 先に今の束と突き合わせ、本当に足す手紙にだけ予約を取る
+    // （すでに持っている手紙に予約を取ると iOS の枠を無駄に食う）
+    const { added } = mergeImport(lettersRef.current, result.letters);
     const granted = added.length > 0 ? await notify.requestPermission() : false;
     const at = now();
-    const addedIds = new Set(added.map((l) => l.id));
-    const withIds = await Promise.all(
-      merged.map(async (l) => {
-        if (!addedIds.has(l.id) || l.openedAt !== null) return l;
+    // 読み込んだ直後は予約がゼロなのが自明なので、ここだけは自動で予約し直す
+    const prepared = await Promise.all(
+      added.map(async (l) => {
+        if (l.openedAt !== null) return { ...l, notificationIds: [] };
         const plan = futurePlan(l, at);
         if (!granted || plan.length === 0) return { ...l, notificationIds: [] };
         return { ...l, notificationIds: await notify.scheduleAll(plan) };
       }),
     );
-    await commit(withIds);
-    return { added: added.length, skipped };
-  }, [letters, commit]);
+    // 予約のあいだに束が変わっているかもしれないので、最新の束にマージし直す
+    let addedCount = 0;
+    await commit((current) => {
+      const merged = mergeImport(current, prepared);
+      addedCount = merged.added.length;
+      return merged.merged;
+    });
+    return { added: addedCount, skipped: result.letters.length - addedCount };
+  }, [commit]);
 
   const rescheduleMissing = useCallback(async () => {
     if (!(await notify.requestPermission())) return;
     const pending = await notify.pendingIds();
     const at = now();
-    const next = await Promise.all(
-      letters.map(async (l) => {
-        if (l.openedAt !== null) return l;
-        if (l.notificationIds.length === 0) return l;
-        if (l.notificationIds.some((id) => pending.has(id))) return l;
-        const plan = futurePlan(l, at);
-        if (plan.length === 0) return l;
-        await notify.cancel(l.notificationIds);
-        return { ...l, notificationIds: await notify.scheduleAll(plan) };
+    // 予約し直した結果を id → 新しい通知ID に集めてから、まとめて書き戻す
+    const rescheduled = new Map<string, string[]>();
+    for (const letter of lettersRef.current) {
+      if (letter.openedAt !== null) continue;
+      if (letter.notificationIds.length === 0) continue;
+      if (letter.notificationIds.some((id) => pending.has(id))) continue;
+      const plan = futurePlan(letter, at);
+      if (plan.length === 0) continue;
+      await notify.cancel(letter.notificationIds);
+      rescheduled.set(letter.id, await notify.scheduleAll(plan));
+    }
+    if (rescheduled.size === 0) return;
+    await commit((current) =>
+      current.map((l) => {
+        const ids = rescheduled.get(l.id);
+        return ids === undefined ? l : { ...l, notificationIds: ids };
       }),
     );
-    await commit(next);
-  }, [letters, commit]);
+  }, [commit]);
 
   const clearAll = useCallback(async () => {
-    for (const l of letters) await notify.cancel(l.notificationIds);
+    for (const letter of lettersRef.current) await notify.cancel(letter.notificationIds);
     await storage.clearLetters();
+    lettersRef.current = [];
     setLetters([]);
     setSaveFailed(false);
+    setBrokenCount(0);
     setMissingCount(0);
-  }, [letters]);
+  }, []);
 
   return {
     letters, ready, saveFailed, brokenCount, missingCount,
