@@ -33,6 +33,19 @@ async function preserveUnreadable(raw: string): Promise<void> {
 }
 
 /**
+ * 退避しておいた「読めなかったデータ」を消す。
+ * 全消去は退避も対象にしなければならない。退避には手紙の本文が平文で
+ * 入っているので、残したままだと「二度と読めなくなります」が嘘になる。
+ */
+export async function clearSalvage(): Promise<void> {
+  try {
+    await AsyncStorage.removeItem(SALVAGE_KEY);
+  } catch {
+    // 消せなくてもアプリは続行する
+  }
+}
+
+/**
  * 保存されている手紙を読む。
  * 保存形式は書き出しファイルと同じ JSON なので parseImport を再利用する。
  * parseImport は壊れた手紙を1通ずつ落とすので、一部が壊れても残りは守られる。

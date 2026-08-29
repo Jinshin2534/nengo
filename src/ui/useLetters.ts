@@ -215,6 +215,12 @@ export function useLetters(): LettersApi {
       return [];
     });
     setBrokenCount(0);
+    // 全消去したのに「読み出せませんでした」が出続けないようにする。
+    // いまや保存は確かに空で、それは読めている
+    setStorageUnreadable(false);
+    // 退避も消す。ここに本文が平文で残っていると、確認画面で告げた
+    // 「二度と読めなくなります」が嘘になる
+    await storage.clearSalvage();
     for (const letter of removed) await notify.cancel(letter.notificationIds);
   }, [commit]);
 

@@ -1,6 +1,6 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import type { Letter } from '../../lib/types';
-import { loadLetters, saveLetters } from '../storage';
+import { loadLetters, saveLetters, clearSalvage } from '../storage';
 
 const letter = (over: Partial<Letter> = {}): Letter => ({
   id: 'id-1',
@@ -66,6 +66,15 @@ describe('storage', () => {
     expect(loaded.unreadable).toBe(false);
     // 落とした1通も、次の保存で消える前に退避されている
     expect(await AsyncStorage.getItem('letters/v1.unreadable')).not.toBeNull();
+  });
+
+  it('退避を消せる', async () => {
+    // 全消去は退避も消す。残すと「二度と読めなくなります」が嘘になる
+    await AsyncStorage.setItem('letters/v1', '{{{');
+    await loadLetters();
+    expect(await AsyncStorage.getItem('letters/v1.unreadable')).toBe('{{{');
+    await clearSalvage();
+    expect(await AsyncStorage.getItem('letters/v1.unreadable')).toBeNull();
   });
 
   it('空の束を保存すると全消去になる', async () => {
