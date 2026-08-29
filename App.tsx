@@ -5,7 +5,7 @@ import { useLetters } from './src/ui/useLetters';
 import { PostScreen } from './src/ui/PostScreen';
 import { WriteScreen } from './src/ui/WriteScreen';
 import { SealScreen } from './src/ui/SealScreen';
-import { LetterScreen } from './src/ui/LetterScreen';
+import { LetterScreen, MissingLetterScreen } from './src/ui/LetterScreen';
 import { EMPTY_DRAFT, type WriteDraft } from './src/ui/draft';
 import { toCards } from './src/lib/view';
 import { now } from './src/infra/clock';
@@ -81,7 +81,7 @@ export default function App() {
       )}
       {screen.name === 'letter' && (() => {
         const card = cards.find((c) => c.id === screen.id);
-        if (!card) return null;
+        if (!card) return <MissingLetterScreen onBack={() => setScreen({ name: 'post' })} />;
         return (
           <LetterScreen
             card={card}

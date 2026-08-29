@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { View, Text, Pressable, ScrollView, StyleSheet } from 'react-native';
+import { View, Text, Pressable, ScrollView, StyleSheet, Alert } from 'react-native';
 import type { LetterCard } from '../lib/view';
 import { colors, spacing, radius } from './theme';
 
@@ -33,8 +33,14 @@ export function LetterScreen({ card, onBack, onOpen }: Props) {
             disabled={opening}
             onPress={async () => {
               setOpening(true);
-              await onOpen();
-              setOpening(false);
+              try {
+                await onOpen();
+              } catch {
+                Alert.alert('開けませんでした', 'もう一度お試しください。');
+              } finally {
+                // 失敗しても「もどる」まで押せないままにしない
+                setOpening(false);
+              }
             }}
           >
             <Text style={styles.openLabel}>{opening ? '開けています…' : '封を切る'}</Text>
@@ -50,6 +56,26 @@ export function LetterScreen({ card, onBack, onOpen }: Props) {
           </Text>
         </ScrollView>
       )}
+    </View>
+  );
+}
+
+/**
+ * 手紙が見当たらないときの画面。
+ * 全消去などで手元から消えた手紙を開こうとしたとき、何も描かずに
+ * 行き止まりにしてしまわないための逃げ道。
+ */
+export function MissingLetterScreen({ onBack }: { onBack: () => void }) {
+  return (
+    <View style={styles.root}>
+      <View style={styles.header}>
+        <Pressable onPress={onBack} hitSlop={12}>
+          <Text style={styles.headerLink}>もどる</Text>
+        </Pressable>
+      </View>
+      <View style={styles.sealedWrap}>
+        <Text style={styles.hint}>この手紙は見当たりません。</Text>
+      </View>
     </View>
   );
 }
