@@ -60,6 +60,16 @@ export default function App() {
   const cards = toCards(api.letters, now());
   const [notificationsAllowed, setNotificationsAllowed] = useState(false);
 
+  // 読み込みが終わる前に描くと、手紙があるのに「まだ手紙がありません」が
+  // 一瞬出る。このアプリが唯一約束していることの真逆を最初に見せてしまう
+  if (!api.ready) {
+    return (
+      <SafeAreaView style={styles.root}>
+        <StatusBar barStyle="light-content" />
+      </SafeAreaView>
+    );
+  }
+
   return (
     <SafeAreaView style={styles.root}>
       <StatusBar barStyle="light-content" />
@@ -68,6 +78,7 @@ export default function App() {
           cards={cards}
           saveFailed={api.saveFailed}
           brokenCount={api.brokenCount}
+          storageUnreadable={api.storageUnreadable}
           onWrite={() => setScreen({ name: 'write', draft: EMPTY_DRAFT })}
           onSelect={(id) => setScreen({ name: 'letter', id })}
           onSettings={() => setScreen({ name: 'settings' })}
@@ -78,8 +89,13 @@ export default function App() {
           draft={screen.draft}
           onCancel={() => setScreen({ name: 'post' })}
           onNext={async (draft) => {
-            // 封じる直前に許可を求める（拒否されても封じられる）
-            setNotificationsAllowed(await notify.requestPermission());
+            // 封じる直前に許可を求める（拒否されても封じられる）。
+            // ここで投げると確認画面に進めないまま無反応になるので、必ず受ける
+            try {
+              setNotificationsAllowed(await notify.requestPermission());
+            } catch {
+              setNotificationsAllowed(false);
+            }
             setScreen({ name: 'seal', draft });
           }}
         />

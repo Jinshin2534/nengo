@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { Letter } from '../lib/types';
 import type { Draft } from '../lib/letter';
-import { createLetter, markOpened } from '../lib/letter';
+import { canOpen, createLetter, markOpened } from '../lib/letter';
 import { budget as computeBudget, futurePlan, planNotifications, type Budget } from '../lib/notify-plan';
 import { mergeImport, type ParseResult } from '../lib/transfer';
 import { now } from '../infra/clock';
@@ -23,6 +23,8 @@ export type LettersApi = {
   saveFailed: boolean;
   /** 起動時、保存データの中に壊れていて読めなかった手紙が何通あったか */
   brokenCount: number;
+  /** 起動時、保存データそのものを読めなかった。「一通も無い」とは違う */
+  storageUnreadable: boolean;
   /** 予約が失われている手紙の通数 */
   missingCount: number;
   getBudget: () => Budget;
@@ -38,6 +40,7 @@ export function useLetters(): LettersApi {
   const [ready, setReady] = useState(false);
   const [saveFailed, setSaveFailed] = useState(false);
   const [brokenCount, setBrokenCount] = useState(0);
+  const [storageUnreadable, setStorageUnreadable] = useState(false);
   const [missingCount, setMissingCount] = useState(0);
 
   /**
@@ -86,10 +89,11 @@ export function useLetters(): LettersApi {
 
   useEffect(() => {
     (async () => {
-      const { letters: loaded, broken } = await storage.loadLetters();
+      const { letters: loaded, broken, unreadable } = await storage.loadLetters();
       lettersRef.current = loaded;
       setLetters(loaded);
       setBrokenCount(broken);
+      setStorageUnreadable(unreadable);
       setReady(true);
       await refreshMissing(loaded);
     })();
@@ -103,7 +107,13 @@ export function useLetters(): LettersApi {
   const seal = useCallback(async (draft: Draft) => {
     const at = now();
     const granted = await notify.hasPermission();
-    const ids = granted
+    // 枠が尽きているのに予約を投げると、iOS は静かに落とすくせに identifier は
+    // 返してくる。すると「予約済みのはずなのに永久に見つからない」手紙ができ、
+    // 設定画面が延々「予約が失われています」と言い続ける。確認画面が
+    // 「通知なしで封じられます」と告げたとおりに、実際に取らない
+    const room = computeBudget(lettersRef.current, at, notify.pendingLimit());
+    const canNotify = granted && (!room.limited || room.remainingLetters > 0);
+    const ids = canNotify
       ? await notify.scheduleAll(planNotifications(draft.title.trim(), at, draft.openAt))
       : [];
     const letter = createLetter(draft, at, uuid(), ids);
@@ -112,7 +122,8 @@ export function useLetters(): LettersApi {
 
   const open = useCallback(async (id: string) => {
     const target = lettersRef.current.find((l) => l.id === id);
-    if (target === undefined || target.openedAt !== null) return;
+    // 開封は取り返しがつかない。どのボタンが描かれたかに任せず、ここでも確かめる
+    if (target === undefined || !canOpen(target, now())) return;
     await notify.cancel(target.notificationIds);
     const at = now();
     // 待っているあいだに他所で開封されていたら、そちらの記録を尊重する
@@ -208,7 +219,7 @@ export function useLetters(): LettersApi {
   }, [commit]);
 
   return {
-    letters, ready, saveFailed, brokenCount, missingCount,
+    letters, ready, saveFailed, brokenCount, storageUnreadable, missingCount,
     getBudget, seal, open, applyImport, rescheduleMissing, clearAll,
   };
 }

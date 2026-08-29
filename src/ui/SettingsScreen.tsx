@@ -60,7 +60,7 @@ export function SettingsScreen({
   const doClear = () => {
     Alert.alert(
       'すべて消しますか',
-      `封をした手紙${letters.length}通が、二度と読めなくなります。取り消せません。`,
+      `手紙${letters.length}通が、二度と読めなくなります。取り消せません。`,
       [
         { text: 'やめる', style: 'cancel' },
         {

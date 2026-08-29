@@ -7,13 +7,14 @@ type Props = {
   cards: LetterCard[];
   saveFailed: boolean;
   brokenCount: number;
+  storageUnreadable: boolean;
   onWrite: () => void;
   onSelect: (id: string) => void;
   onSettings: () => void;
 };
 
 export function PostScreen({
-  cards, saveFailed, brokenCount, onWrite, onSelect, onSettings,
+  cards, saveFailed, brokenCount, storageUnreadable, onWrite, onSelect, onSettings,
 }: Props) {
   const openable = cards.filter((c) => c.section === 'openable');
   const sealed = cards.filter((c) => c.section === 'sealed');
@@ -37,6 +38,14 @@ export function PostScreen({
       {brokenCount > 0 && (
         <Text style={styles.warning}>
           保存されていた手紙のうち{brokenCount}通が壊れていて読めませんでした。
+          読めなかったぶんは端末内に退避してあります。
+        </Text>
+      )}
+
+      {storageUnreadable && (
+        <Text style={styles.warning}>
+          保存されていた手紙を読み出せませんでした。手紙が無いのではありません。
+          読めなかったデータは端末内に退避してあり、消してはいません。
         </Text>
       )}
 

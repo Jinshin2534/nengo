@@ -60,6 +60,9 @@ export function budget(letters: Letter[], now: Date, limit: number): Budget {
   let used = 0;
   for (const letter of letters) {
     if (letter.openedAt !== null) continue;
+    // 予約が取れていない手紙は枠を使っていない。数えてしまうと、通知を拒否した
+    // まま封じた手紙が枠を食いつぶし、実際は空いているのに「いっぱい」と言い出す
+    if (letter.notificationIds.length === 0) continue;
     used += futurePlan(letter, now).length;
   }
 

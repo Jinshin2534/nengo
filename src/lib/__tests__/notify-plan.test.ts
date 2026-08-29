@@ -17,7 +17,9 @@ const letter = (over: Partial<Letter> = {}): Letter => ({
   writtenAt: d('2026-08-28T12:00:00').toISOString(),
   openAt: d('2036-08-28T09:00:00').toISOString(),
   openedAt: null,
-  notificationIds: [],
+  // 既定では「通知が予約済み」の手紙を表す。通知なしの手紙を表したいテストは
+  // notificationIds: [] を明示的に上書きする（budget の空配列スキップと衝突しないため）
+  notificationIds: ['note-0', 'note-3', 'note-7'],
   ...over,
 });
 
@@ -88,6 +90,14 @@ describe('budget', () => {
     const b = budget([letter()], NOW, IOS_PENDING_LIMIT);
     expect(b.used).toBe(3);
     expect(b.remainingLetters).toBe(20);
+  });
+
+  it('通知なしで封じた手紙は枠を使わない', () => {
+    // 通知を拒否したまま封じた手紙まで数えると、21通で「枠がいっぱい」と
+    // 言い出すのに実際には何も予約されていない、という食い違いが起きる
+    const b = budget([letter({ notificationIds: [] })], NOW, IOS_PENDING_LIMIT);
+    expect(b.used).toBe(0);
+    expect(b.remainingLetters).toBe(21);
   });
 
   it('開封済みは数えない', () => {
