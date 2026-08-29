@@ -130,13 +130,20 @@ export function useLetters(): LettersApi {
         return { ...l, notificationIds: await notify.scheduleAll(plan) };
       }),
     );
-    // 予約のあいだに束が変わっているかもしれないので、最新の束にマージし直す
+    // 予約のあいだに束が変わっているかもしれないので、最新の束にマージし直す。
+    // 同じ手紙が別の経路で先に入っていた場合、いま取った予約は宙に浮くので拾っておく
     let addedCount = 0;
+    const orphaned: string[] = [];
     await commit((current) => {
       const merged = mergeImport(current, prepared);
       addedCount = merged.added.length;
+      const addedIds = new Set(merged.added.map((l) => l.id));
+      for (const l of prepared) {
+        if (!addedIds.has(l.id)) orphaned.push(...l.notificationIds);
+      }
       return merged.merged;
     });
+    if (orphaned.length > 0) await notify.cancel(orphaned);
     return { added: addedCount, skipped: result.letters.length - addedCount };
   }, [commit]);
 
@@ -156,23 +163,37 @@ export function useLetters(): LettersApi {
       rescheduled.set(letter.id, await notify.scheduleAll(plan));
     }
     if (rescheduled.size === 0) return;
+    // 予約し直しているあいだに開封されていたら、その手紙には付け直さない。
+    // markOpened は notificationIds を空にする約束なので、ここで戻すと約束が破れる
+    const orphaned: string[] = [];
     await commit((current) =>
       current.map((l) => {
         const ids = rescheduled.get(l.id);
-        return ids === undefined ? l : { ...l, notificationIds: ids };
+        if (ids === undefined) return l;
+        if (l.openedAt !== null) {
+          orphaned.push(...ids);
+          return l;
+        }
+        return { ...l, notificationIds: ids };
       }),
     );
+    if (orphaned.length > 0) await notify.cancel(orphaned);
   }, [commit]);
 
   const clearAll = useCallback(async () => {
-    for (const letter of lettersRef.current) await notify.cancel(letter.notificationIds);
-    await storage.clearLetters();
-    lettersRef.current = [];
-    setLetters([]);
-    setSaveFailed(false);
+    // 「空にする」ことを先に確定させ、そのとき実際に消えた手紙の予約だけを
+    // あとから取り消す。順序を逆にすると、取り消しているあいだに封じられた
+    // 手紙まで巻き込んで消してしまう
+    let removed: Letter[] = [];
+    await commit((current) => {
+      removed = current;
+      return [];
+    });
     setBrokenCount(0);
-    setMissingCount(0);
-  }, []);
+    for (const letter of removed) await notify.cancel(letter.notificationIds);
+    // 取り消しているあいだに新しい手紙が封じられていなければ、保存も消しておく
+    if (lettersRef.current.length === 0) await storage.clearLetters();
+  }, [commit]);
 
   return {
     letters, ready, saveFailed, brokenCount, missingCount,
