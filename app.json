@@ -1,0 +1,22 @@
+{
+  "expo": {
+    "name": "年後",
+    "slug": "nengo",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "userInterfaceStyle": "dark",
+    "ios": {
+      "supportsTablet": false,
+      "bundleIdentifier": "com.jinshin2534.nengo"
+    },
+    "android": {
+      "package": "com.jinshin2534.nengo",
+      "predictiveBackGestureEnabled": false
+    },
+    "plugins": [
+      "expo-notifications",
+      "@react-native-community/datetimepicker",
+      "expo-sharing"
+    ]
+  }
+}
