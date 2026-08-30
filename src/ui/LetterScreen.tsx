@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
-import { View, Text, Pressable, ScrollView, StyleSheet, Alert } from 'react-native';
+import { View, Text, Pressable, ScrollView, StyleSheet } from 'react-native';
 import type { LetterCard } from '../lib/view';
+import { notice } from './dialog';
 import { colors, spacing, radius } from './theme';
 
 type Props = {
@@ -36,7 +37,7 @@ export function LetterScreen({ card, onBack, onOpen }: Props) {
               try {
                 await onOpen();
               } catch {
-                Alert.alert('開けませんでした', 'もう一度お試しください。');
+                notice('開けませんでした', 'もう一度お試しください。');
               } finally {
                 // 失敗しても「もどる」まで押せないままにしない
                 setOpening(false);

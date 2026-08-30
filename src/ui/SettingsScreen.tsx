@@ -1,11 +1,12 @@
 import React, { useState } from 'react';
-import { View, Text, Pressable, ScrollView, StyleSheet, Alert } from 'react-native';
+import { View, Text, Pressable, ScrollView, StyleSheet } from 'react-native';
 import { parseFailureMessage } from '../lib/transfer';
 import type { RescheduleResult } from './useLetters';
 import { exportLetters, importLetters } from '../infra/files';
 import type { Letter } from '../lib/types';
 import type { ParseResult } from '../lib/transfer';
 import { now } from '../infra/clock';
+import { notice, confirmDestructive } from './dialog';
 import { colors, spacing, radius } from './theme';
 
 type Props = {
@@ -26,9 +27,9 @@ export function SettingsScreen({
     setBusy(true);
     try {
       const shared = await exportLetters(letters, now());
-      if (!shared) Alert.alert('書き出せません', 'この端末では共有が使えません。');
+      if (!shared) notice('書き出せません', 'この端末では共有が使えません。');
     } catch {
-      Alert.alert('書き出せません', 'ファイルを作れませんでした。');
+      notice('書き出せません', 'ファイルを作れませんでした。');
     } finally {
       setBusy(false);
     }
@@ -40,43 +41,36 @@ export function SettingsScreen({
       const result = await importLetters();
       if (result === null) return;
       if (!result.ok) {
-        Alert.alert('読み込めません', parseFailureMessage(result.reason));
+        notice('読み込めません', parseFailureMessage(result.reason));
         return;
       }
       const { added, skipped } = await onImport(result);
       const brokenNote =
         result.broken > 0 ? `\n${result.broken}通は壊れていて読めませんでした。` : '';
-      Alert.alert(
+      notice(
         '読み込みました',
         `${added}通を追加、${skipped}通はすでにありました。${brokenNote}`,
       );
     } catch {
-      Alert.alert('読み込めません', 'ファイルを開けませんでした。');
+      notice('読み込めません', 'ファイルを開けませんでした。');
     } finally {
       setBusy(false);
     }
   };
 
-  const doClear = () => {
-    Alert.alert(
+  const doClear = async () => {
+    const ok = await confirmDestructive(
       'すべて消しますか',
       `手紙${letters.length}通が、二度と読めなくなります。取り消せません。`,
-      [
-        { text: 'やめる', style: 'cancel' },
-        {
-          text: 'すべて消す',
-          style: 'destructive',
-          onPress: async () => {
-            setBusy(true);
-            try {
-              await onClearAll();
-            } finally {
-              setBusy(false);
-            }
-          },
-        },
-      ],
+      'すべて消す',
     );
+    if (!ok) return;
+    setBusy(true);
+    try {
+      await onClearAll();
+    } finally {
+      setBusy(false);
+    }
   };
 
   return (
@@ -103,14 +97,14 @@ export function SettingsScreen({
                 try {
                   const { rescheduled, permissionDenied } = await onReschedule();
                   if (permissionDenied) {
-                    Alert.alert(
+                    notice(
                       '通知が許可されていません',
                       '端末の設定で年後の通知を許可すると、入れ直せます。',
                     );
                   } else if (rescheduled > 0) {
-                    Alert.alert('入れ直しました', `${rescheduled}通ぶんの予約を入れ直しました。`);
+                    notice('入れ直しました', `${rescheduled}通ぶんの予約を入れ直しました。`);
                   } else {
-                    Alert.alert(
+                    notice(
                       '入れ直す予約はありませんでした',
                       '通知の予約は失われていないようです。',
                     );

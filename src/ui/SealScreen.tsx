@@ -1,9 +1,10 @@
 import React, { useState } from 'react';
-import { View, Text, Pressable, ScrollView, StyleSheet, Alert } from 'react-native';
+import { View, Text, Pressable, ScrollView, StyleSheet } from 'react-native';
 import type { Budget } from '../lib/notify-plan';
 import { monthsBetween } from '../lib/date';
 import { formatDate, formatTime } from '../lib/view';
 import { now } from '../infra/clock';
+import { notice, confirmDestructive } from './dialog';
 import { colors, spacing, radius } from './theme';
 
 type Props = {
@@ -24,35 +25,28 @@ export function SealScreen({
   const years = Math.floor(monthsBetween(now(), openAt) / 12);
   const willNotify = notificationsAllowed && (!budget.limited || budget.remainingLetters > 0);
 
-  const confirm = () => {
-    Alert.alert(
+  const confirm = async () => {
+    const ok = await confirmDestructive(
       '封をしますか',
       `${formatDate(openAt)} まで、この手紙は開けません。読むことも、消すこともできません。`,
-      [
-        { text: 'やめる', style: 'cancel' },
-        {
-          text: '封をする',
-          style: 'destructive',
-          onPress: async () => {
-            // 確認画面を眺めているあいだに開封日が過ぎていることがある
-            // （開発用の「1分後」など）。取り返しのつかない操作の直前に、
-            // もう一度だけ見る。過ぎたまま封じると即座に開封可能になってしまう
-            if (openAt.getTime() <= now().getTime()) {
-              Alert.alert('開封日が過ぎました', '書き直して、開封日を選び直してください。');
-              return;
-            }
-            setSealing(true);
-            try {
-              await onSeal();
-              // 成功したときは呼び出し側が画面を切り替えるので、ここは戻さない
-            } catch {
-              setSealing(false);
-              Alert.alert('封をできませんでした', 'もう一度お試しください。');
-            }
-          },
-        },
-      ],
+      '封をする',
     );
+    if (!ok) return;
+    // 確認画面を眺めているあいだに開封日が過ぎていることがある
+    // （開発用の「1分後」など）。取り返しのつかない操作の直前に、
+    // もう一度だけ見る。過ぎたまま封じると即座に開封可能になってしまう
+    if (openAt.getTime() <= now().getTime()) {
+      notice('開封日が過ぎました', '書き直して、開封日を選び直してください。');
+      return;
+    }
+    setSealing(true);
+    try {
+      await onSeal();
+      // 成功したときは呼び出し側が画面を切り替えるので、ここは戻さない
+    } catch {
+      setSealing(false);
+      notice('封をできませんでした', 'もう一度お試しください。');
+    }
   };
 
   return (
