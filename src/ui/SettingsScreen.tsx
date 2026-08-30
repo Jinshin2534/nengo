@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { View, Text, Pressable, ScrollView, StyleSheet } from 'react-native';
+import { View, Text, Pressable, ScrollView, StyleSheet, Platform } from 'react-native';
 import { parseFailureMessage } from '../lib/transfer';
 import type { RescheduleResult } from './useLetters';
 import { exportLetters, importLetters } from '../infra/files';
@@ -142,6 +142,18 @@ export function SettingsScreen({
           ・手紙は端末の中にしかありません。端末が壊れれば手紙も消えます。
           ときどき書き出して、どこかに置いておいてください。
         </Text>
+
+        {Platform.OS === 'web' && (
+          <Text style={styles.about}>
+            {'\n'}これはブラウザ版です。ここではさらに正直に言う必要があります。{'\n\n'}
+            ・手紙はこのブラウザの保存領域にあります。履歴やサイトデータを消すと、
+            手紙も一緒に消えます。シークレットウィンドウなら閉じた時点で消えます。{'\n\n'}
+            ・ブラウザでは開封日の通知を予約できません。開封日を過ぎたあと、
+            自分でここを開いてください。{'\n\n'}
+            ・10年もたせたいなら、ブラウザ版ではなくアプリ版を使うか、
+            書き出したファイルを自分で保管してください。
+          </Text>
+        )}
 
         <Text style={styles.section}>危険な操作</Text>
         <Pressable style={styles.row} onPress={doClear} disabled={busy || letters.length === 0}>
