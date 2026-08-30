@@ -17,6 +17,10 @@
       "expo-notifications",
       "@react-native-community/datetimepicker",
       "expo-sharing"
-    ]
+    ],
+    "web": {
+      "bundler": "metro",
+      "output": "single"
+    }
   }
 }
